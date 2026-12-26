@@ -1,4 +1,4 @@
-/* Shared by every page: sun maths, clock ruler, film player, smooth scroll, visit booking. */
+/* Shared by every page: sun maths, film player, type that follows the sun, header, menu, page changes, visit booking. */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -26,7 +26,7 @@ const Sun = {
 let lenis = null;
 if (window.gsap && window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
 if (window.Lenis && !calm) {
-  lenis = new Lenis({ lerp: .11, anchors: true });
+  lenis = new Lenis({ lerp: .085, anchors: true });
   lenis.on('scroll', () => window.ScrollTrigger && ScrollTrigger.update());
   gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0);
 }
@@ -73,131 +73,144 @@ class Film {
   }
 }
 
-/* The day ruler along the bottom edge. Sections carry data-t0 and data-t1; scroll position gives the hour. */
-const Day = {
-  a: 5, b: 22.5, h: 5.5,
-  init() {
-    const [r, s] = Sun.day(); const x = h => (h - this.a) / (this.b - this.a) * 100;
-    const el = document.createElement('div'); el.className = 'ruler'; el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<div class="track"><i class="night" style="left:0;width:${x(r)}%"></i><i class="light" style="left:${x(r)}%;width:${x(s) - x(r)}%"></i><i class="night" style="left:${x(s)}%;right:0"></i><b class="rise" style="left:${x(r)}%"></b><b class="set" style="left:${x(s)}%"></b><span class="sun"><em></em></span></div>`;
-    document.body.append(el); this.el = el; this.sun = $('.sun', el); this.lab = $('em', el); this.x = x;
-    this.secs = $$('[data-t0]'); this.measure(); new ResizeObserver(() => { this.measure(); this.tick(); }).observe(document.body);
-    addEventListener('load', () => this.measure()); addEventListener('scroll', () => this.tick(), { passive: true }); this.tick();
-  },
-  measure() { this.box = this.secs.map(e => { const r = e.getBoundingClientRect(); return [r.top + scrollY, r.height, +e.dataset.t0, +e.dataset.t1, e]; }); },
-  tick() {
-    const y = scrollY + innerHeight * .5; let h = this.box[0]?.[2] ?? 5.5, cur = this.box[0];
-    for (const b of this.box) if (y >= b[0]) { const sticky = b[4].dataset.film !== undefined; const p = sticky ? clamp((scrollY - b[0]) / (b[1] - innerHeight)) : clamp((y - b[0]) / b[1]); h = lerp(b[2], b[3], p); cur = b; }
-    this.h = h; const s = Sun.at(h), up = Math.sin(s.alt);
-    this.sun.style.left = this.x(h) + '%'; this.sun.classList.toggle('down', up < 0); this.lab.textContent = clock(h); this.sun.classList.toggle('end', this.x(h) > 92);
-    const root = document.documentElement.style, len = clamp(.16 / Math.tan(Math.max(.05, s.alt)), .08, 1.5);
-    root.setProperty('--sk', clamp(-s.north * 0 + (12.6 - h) * 8, -58, 58) + 'deg'); root.setProperty('--sl', len.toFixed(3));
-    if (cur && cur[4] !== this.cur) { this.cur = cur[4]; const d = cur[4].dataset; document.body.style.setProperty('--bg', d.bg || '#cdd9ee'); document.body.style.setProperty('--fg', d.fg || '#141c33'); document.body.classList.toggle('on-photo', d.photo !== undefined); }
-  }
-};
-
-/* Reveal: lines of a heading rise once when they enter. Content is visible without script. */
-function reveals() {
-  if (calm) return;
-  $$('[data-rise]').forEach(e => gsap.from(e.children.length && e.dataset.rise === 'kids' ? e.children : e, { y: 38, autoAlpha: 0, duration: 1.1, ease: 'expo.out', stagger: .08, scrollTrigger: { trigger: e, start: 'top 86%' } }));
-}
-
-/* Interactive plan: real sun angles, light patches clipped to rooms, building shadow on the grass. */
-class Plan {
-  constructor(el, type = 'long') {
-    this.el = el; this.season = 'June'; this.h = 12.5;
-    el.innerHTML = `<div class="plan-stage"><canvas tabindex="0" role="slider" aria-label="Time of day on the floor plan" aria-valuemin="5" aria-valuemax="22"></canvas></div>
-      <div class="plan-ctl"><div class="now"><output></output><p></p></div>
-      <input type="range" id="plan-time" min="5" max="21.5" step="0.05" aria-label="Time of day"><div class="seg" role="group" aria-label="Season">${Object.keys(Sun.season).map(s => `<button type="button" aria-pressed="${s === 'June'}">${s}</button>`).join('')}</div><button type="button" class="play">Play the day</button></div>`;
-    this.c = $('canvas', el); this.x = this.c.getContext('2d'); this.r = $('input', el); this.out = $('output', el); this.note = $('.now p', el);
-    this.r.addEventListener('input', () => { this.stop(); this.set(+this.r.value); });
-    $$('.seg button', el).forEach(b => b.addEventListener('click', () => { $$('.seg button', el).forEach(o => o.setAttribute('aria-pressed', o === b)); this.season = b.textContent; this.set(this.h); }));
-    this.pb = $('.play', el); this.pb.addEventListener('click', () => this.tw ? this.stop() : this.play());
-    const drag = e => { const b = this.c.getBoundingClientRect(), dx = e.clientX - b.left - this.cx, dy = e.clientY - b.top - this.cy; this.fromAngle(Math.atan2(dy / this.ey, dx / this.ex)); };
-    this.c.addEventListener('pointerdown', e => { this.stop(); this.c.setPointerCapture(e.pointerId); this.on = 1; drag(e); });
-    this.c.addEventListener('pointermove', e => this.on && drag(e)); ['pointerup', 'pointercancel'].forEach(k => this.c.addEventListener(k, () => this.on = 0));
-    this.c.addEventListener('keydown', e => { const d = { ArrowRight: .25, ArrowUp: .25, ArrowLeft: -.25, ArrowDown: -.25 }[e.key]; if (d) { e.preventDefault(); this.stop(); this.set(this.h + d); } });
-    this.type(type); new ResizeObserver(() => this.size()).observe(this.c);
-  }
-  type(t) { this.d = SOLVANE.plans[t]; this.size(); this.set(this.h); }
-  fromAngle(a) { const [r, s] = Sun.day(this.season); let best = 9, bh = this.h; for (let h = r; h <= s; h += .05) { const q = Sun.at(h, this.season); let d = Math.abs(Math.atan2(q.east, q.north) - a); d = Math.min(d, Math.PI * 2 - d); if (d < best) { best = d; bh = h; } } this.set(bh); }
-  /* once, when the plan first comes into view: run from sunrise to a good hour */
-  intro(to) { if (calm) { this.set(to); return; } this.set(5.9); const o = new IntersectionObserver(e => { if (!e[0].isIntersecting) return; o.disconnect(); if (this.touched) return; const v = { h: 5.9 }; this.tw = gsap.to(v, { h: to, duration: 4.5, ease: 'power1.inOut', onUpdate: () => this.set(v.h), onComplete: () => this.stop() }); this.pb.textContent = 'Pause'; }, { threshold: .55 }); o.observe(this.c); }
-  play() { this.pb.textContent = 'Pause'; const o = { h: this.h > 20.4 ? 5.6 : this.h }; this.tw = gsap.to(o, { h: 21.2, duration: (21.2 - o.h) * .85, ease: 'none', onUpdate: () => this.set(o.h), onComplete: () => this.stop() }); }
-  stop() { this.touched = true; this.tw?.kill(); this.tw = null; this.pb.textContent = 'Play the day'; }
-  size() { const d = Math.min(devicePixelRatio || 1, 2), w = this.c.clientWidth, h = this.c.clientHeight; if (!w) return; this.c.width = w * d; this.c.height = h * d; this.W = w; this.H = h; this.D = d; this.draw(); }
-  set(h) { this.h = clamp(h, 5, 21.5); this.r.value = this.h; this.c.setAttribute('aria-valuenow', this.h.toFixed(2)); this.c.setAttribute('aria-valuetext', clock(this.h)); this.draw(); this.say(); }
-  /* light patches as polygons in metres */
-  patches() {
-    const s = Sun.at(this.h, this.season), out = []; if (s.alt <= .01) return out;
-    const tan = Math.tan(s.alt), lx = -s.north, ly = -s.east, { w, h } = this.d;
-    for (const [room, x1, y1, x2, y2] of this.d.windows) {
-      const R = this.d.rooms.find(r => r[0] === room); let nx = 0, ny = 0;
+/* Which floors the sun reaches: polygons in metres, clipped to each room */
+const Light = {
+/* light patches as polygons in metres */
+  patches(d, h, season) {
+    const s = Sun.at(h, season), out = []; if (s.alt <= .01) return out;
+    const tan = Math.tan(s.alt), lx = -s.north, ly = -s.east, { w, h: H } = d;
+    for (const [room, x1, y1, x2, y2] of d.windows) {
+      const R = d.rooms.find(r => r[0] === room); let nx = 0, ny = 0;
       if (y1 === y2) ny = y1 <= R[2] + .01 ? -1 : 1; else nx = x1 <= R[1] + .01 ? -1 : 1;
       const face = -(nx * lx + ny * ly); if (face <= .03) continue;
-      const outer = (ny < 0 && y1 === 0) || (ny > 0 && y1 === h) || (nx < 0 && x1 === 0) || (nx > 0 && x1 === w);
+      const outer = (ny < 0 && y1 === 0) || (ny > 0 && y1 === H) || (nx < 0 && x1 === 0) || (nx > 0 && x1 === w);
       const head = Math.min(2.7, 3 - (outer ? .9 : .4) * tan / face), sill = .15; if (head <= sill) continue;
       const a = sill / tan, b = Math.min(head / tan, 40);
       out.push({ room, k: face, p: this.clip([[x1 + lx * a, y1 + ly * a], [x2 + lx * a, y2 + ly * a], [x2 + lx * b, y2 + ly * b], [x1 + lx * b, y1 + ly * b]], R) });
     }
-    for (const [room, x, y, ww, hh] of this.d.sky) { const R = this.d.rooms.find(r => r[0] === room), a = 3 / tan, X = x + lx * a, Y = y + ly * a; out.push({ room, k: 1, p: this.clip([[X, Y], [X + ww, Y], [X + ww, Y + hh], [X, Y + hh]], R) }); }
+    for (const [room, x, y, ww, hh] of d.sky) { const R = d.rooms.find(r => r[0] === room), a = 3 / tan, X = x + lx * a, Y = y + ly * a; out.push({ room, k: 1, p: this.clip([[X, Y], [X + ww, Y], [X + ww, Y + hh], [X, Y + hh]], R) }); }
     return out.filter(o => o.p.length > 2);
-  }
+  },
   clip(p, [, x, y, w, h]) {
     for (const [ax, s, lim] of [[0, 1, x], [0, -1, x + w], [1, 1, y], [1, -1, y + h]]) {
       const o = []; for (let i = 0; i < p.length; i++) { const A = p[i], B = p[(i + 1) % p.length], a = (A[ax] - lim) * s, b = (B[ax] - lim) * s; if (a >= 0) o.push(A); if (a * b < 0) { const t = a / (a - b); o.push([lerp(A[0], B[0], t), lerp(A[1], B[1], t)]); } } p = o; if (!p.length) return p;
     } return p;
+  },
+  area(p) { let a = 0; for (let i = 0; i < p.length; i++) { const [x, y] = p[i], [u, v] = p[(i + 1) % p.length]; a += x * v - u * y; } return Math.abs(a / 2); },
+  lit(d, h, season) { const by = {}; for (const o of this.patches(d, h, season)) by[o.room] = (by[o.room] || 0) + this.area(o.p); return Object.entries(by).filter(e => e[1] > .6).sort((a, b) => b[1] - a[1]).map(e => e[0]); }
+};
+
+/* Type that wakes as the sun passes: every line fills its box, and the letters nearest the sun grow wide and heavy. */
+class SunType {
+  constructor(el, { thin = [78, 260], full = [125, 860], spread = .24, x = .5 } = {}) {
+    Object.assign(this, { el, thin, full, spread, x }); el.setAttribute('role', el.getAttribute('role') || 'text');
+    const lines = $$('.l', el); this.lines = (lines.length ? lines : [el]).map(l => {
+      const chs = []; for (const n of [...l.childNodes]) if (n.nodeType === 3) { const f = document.createDocumentFragment(); for (const c of n.textContent) { const s = document.createElement('span'); s.textContent = c === ' ' ? '\u00a0' : c; chs.push(s); f.append(s); } n.replaceWith(f); } return { l, chs, w: 0 }; });
+    if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.textContent.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()); this.lines.forEach(o => { const w = document.createElement('span'); w.className = 'fit-l'; w.setAttribute('aria-hidden', 'true'); w.append(...o.l.childNodes); o.l.append(w); o.w = w; });
+    const again = () => { this.key = ''; this.k = null; this.set(this.x); }; this.key = ''; let w = 0; new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; again(); } }).observe(el); document.fonts?.ready.then(again);
   }
-  area(p) { let a = 0; for (let i = 0; i < p.length; i++) { const [x, y] = p[i], [u, v] = p[(i + 1) % p.length]; a += x * v - u * y; } return Math.abs(a / 2); }
-  say() {
-    const [r, s] = Sun.day(this.season); this.out.innerHTML = digits(this.h);
-    const by = {}; for (const o of this.patches()) by[o.room] = (by[o.room] || 0) + this.area(o.p);
-    const l = Object.entries(by).filter(e => e[1] > .6).sort((a, b) => b[1] - a[1]).map(e => e[0]);
-    this.note.textContent = this.h < r ? `Sunrise is at ${clock(r)}.` : this.h > s ? `The sun set at ${clock(s)}.` : l.length ? `Sun on the floor: ${l.slice(0, 3).join(', ').toLowerCase()}.` : 'The sun is high and the roof keeps the rooms in shade.';
+  set(x) {
+    this.x = x; const k = x.toFixed(3) + (this.el.dataset.k || ''); if (k === this.key) return; this.key = k; const { thin: a, full: b, spread } = this;
+    for (const { chs } of this.lines) chs.forEach((s, i) => { const g = Math.exp(-((((i + .5) / chs.length - x) / spread) ** 2)), v = `"wdth" ${lerp(a[0], b[0], g).toFixed(1)},"wght" ${lerp(a[1], b[1], g).toFixed(0)}`; if (s._v !== v) s.style.fontVariationSettings = s._v = v; });
+    const m = this.lines.map(o => [o.l.clientWidth, o.w.offsetWidth]); this.lines.forEach((o, i) => { if (m[i][1]) o.w.style.transform = `scale(${m[i][0] / m[i][1]})`; });
+    /* stacked lines take the height of their fitted letters */
+    if (this.lines.length && this.k !== (this.el.dataset.k || '')) { this.k = this.el.dataset.k || ''; const hs = this.lines.map(o => o.w.offsetHeight); this.lines.forEach((o, i) => { if (m[i][1]) o.l.style.height = hs[i] * m[i][0] / m[i][1] + 'px'; }); }
   }
-  draw() {
-    const { x: g, d, W, H } = this; if (!W || !d) return; const s = Sun.at(this.h, this.season), alt = s.alt, day = smooth(-.1, .25, alt), low = 1 - smooth(.05, .7, alt);
-    const S = Math.min(W * .66 / d.w, H * .56 / d.h); this.cx = W / 2; this.cy = H / 2;
-    const ox = W / 2 - d.w * S / 2, oy = H / 2 - d.h * S / 2, X = v => ox + v * S, Y = v => oy + v * S;
-    const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t)))})`;
-    g.setTransform(this.D, 0, 0, this.D, 0, 0); g.clearRect(0, 0, W, H);
-    /* path of the sun */
-    const [r0, s0] = Sun.day(this.season), ex = this.ex = Math.min(W * .5 - 22, d.w * S / 2 + clamp(W * .09, 44, 130)), ey = this.ey = H * .5 - 22; g.lineWidth = 1.5; g.strokeStyle = 'rgba(20,28,51,.28)'; g.beginPath();
-    for (let h = r0; h <= s0 + .01; h += .1) { const q = Sun.at(h, this.season); g.lineTo(W / 2 + q.north * ex, H / 2 + q.east * ey); } g.stroke();
-    g.fillStyle = 'rgba(20,28,51,.72)'; g.font = '500 13px Mona, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let h = Math.ceil(r0); h <= s0; h += 2) { const q = Sun.at(h, this.season); g.beginPath(); g.arc(W / 2 + q.north * ex, H / 2 + q.east * ey, 2, 0, 7); g.fill(); g.fillText(h, W / 2 + q.north * (ex - 17), H / 2 + q.east * (ey - 17)); }
-    /* ground shadow */
-    if (alt > .02) { const L = Math.min(3.1 / Math.tan(alt), 14), dx = -s.north * L, dy = -s.east * L, c = [[0, 0], [d.w, 0], [d.w, d.h], [0, d.h]]; g.fillStyle = `rgba(28,40,78,${.16 + .14 * low})`; g.beginPath(); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; const q = [[a[0], a[1]], [b[0], b[1]], [b[0] + dx, b[1] + dy], [a[0] + dx, a[1] + dy]]; let ar = 0; for (let j = 0; j < 4; j++) { const [m, n] = q[j], [u, v] = q[(j + 1) % 4]; ar += m * v - u * n; } if (ar < 0) q.reverse(); q.forEach((p, j) => g[j ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); g.closePath(); } g.fill('nonzero'); }
-    /* floors */
-    for (const [n, x, y, w, h, o] of d.rooms) { g.fillStyle = o ? mix([48, 62, 58], [176, 196, 150], day) : mix([38, 48, 84], [226, 231, 241], day); g.fillRect(X(x), Y(y), w * S, h * S); }
-    /* sunlight */
-    const P = this.patches(); g.save(); for (const o of P) { const c = mix([255, 214, 74], [255, 140, 44], low); g.fillStyle = c; g.globalAlpha = .35 + .6 * o.k; g.beginPath(); o.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); g.closePath(); g.fill(); } g.restore();
-    if (alt < 0) for (const [n, x, y, w, h, o] of d.rooms) if (!o) { const q = g.createRadialGradient(X(x + w / 2), Y(y + h / 2), 0, X(x + w / 2), Y(y + h / 2), Math.max(w, h) * S * .6); q.addColorStop(0, 'rgba(255,190,96,.55)'); q.addColorStop(1, 'rgba(255,190,96,0)'); g.fillStyle = q; g.fillRect(X(x), Y(y), w * S, h * S); }
-    /* walls, then openings */
-    g.strokeStyle = '#141c33'; g.lineWidth = Math.max(2, S * .16); g.lineJoin = 'miter'; for (const [, x, y, w, h, o] of d.rooms) if (!o) g.strokeRect(X(x), Y(y), w * S, h * S);
-    g.lineWidth = Math.max(2, S * .16) + 1; for (const [, a, b, c, e] of d.windows) { g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(X(a), Y(b)); g.lineTo(X(c), Y(e)); g.stroke(); }
-    g.lineWidth = 1; g.strokeStyle = '#141c33'; for (const [, a, b, c, e] of d.windows) { g.beginPath(); g.moveTo(X(a), Y(b)); g.lineTo(X(c), Y(e)); g.stroke(); }
-    g.setLineDash([3, 3]); for (const [, x, y, w, h] of d.sky) g.strokeRect(X(x), Y(y), w * S, h * S); g.setLineDash([]);
-    /* names */
-    const fs = clamp(S * .62, 9.5, 15); g.font = `550 ${fs}px Mona, sans-serif`; g.fillStyle = day > .45 ? '#141c33' : '#fff';
-    for (const [n, x, y, w, h] of d.rooms) { const parts = g.measureText(n).width > w * S - 6 ? n.split(' ') : [n]; if (g.measureText(parts[0]).width > w * S - 2) continue; parts.forEach((t, i) => g.fillText(t, X(x + w / 2), Y(y + h / 2) + (i - (parts.length - 1) / 2) * fs * 1.15)); }
-    /* sun */
-    if (alt > -.12) { const sx = W / 2 + s.north * ex, sy = H / 2 + s.east * ey, q = g.createRadialGradient(sx, sy, 0, sx, sy, 46); q.addColorStop(0, 'rgba(255,190,60,.55)'); q.addColorStop(1, 'rgba(255,190,60,0)'); g.fillStyle = q; g.beginPath(); g.arc(sx, sy, 46, 0, 7); g.fill(); g.fillStyle = alt > 0 ? mix([255, 196, 38], [255, 112, 38], low) : '#7f89ad'; g.beginPath(); g.arc(sx, sy, 14, 0, 7); g.fill(); }
-    g.fillStyle = 'rgba(20,28,51,.72)'; g.font = '500 13px Mona, sans-serif'; g.fillText('Ocean, west', W / 2, oy - Math.min(26, S * 1.4)); g.fillText('Meadow, east', W / 2, oy + d.h * S + Math.min(26, S * 1.4));
+  /* follow the pointer, and drift on its own when nobody is touching it */
+  live(area = this.el) {
+    if (calm) return this; let to = null, on = false; const o = { x: this.x };
+    area.addEventListener('pointermove', e => { const r = this.el.getBoundingClientRect(); to = (e.clientX - r.left) / r.width; this.last = performance.now(); });
+    const f = t => { if (!on) return; const want = to !== null && performance.now() - this.last < 2600 ? to : .5 + .55 * Math.sin(t / 2300); o.x += (want - o.x) * .06; this.set(o.x); requestAnimationFrame(f); };
+    new IntersectionObserver(e => { const v = e[0].isIntersecting; if (v && !on) { on = true; requestAnimationFrame(f); } else if (!v) on = false; }).observe(this.el); return this;
   }
 }
 
-/* Visit booking: pick the hour first. */
+/* Two words, one each side of the picture. They widen as they arrive and part as the camera passes between them. */
+class Split {
+  constructor(el) { this.el = el; this.a = +el.dataset.in; this.b = +el.dataset.out; this.w = $$('b', el); this.w.forEach(w => w.style.setProperty('--n', w.textContent.length)); this.t = $('p', el); }
+  set(p) {
+    const { a, b } = this, i = smooth(a, a + .09, p), o = smooth(b - .07, b, p), v = i * (1 - o); this.el.style.visibility = v < .01 ? 'hidden' : 'visible'; if (v < .01) return; const q = (p - a) / (b - a);
+    this.w.forEach((w, j) => { const s = j ? 1 : -1; w.style.fontVariationSettings = `"wdth" ${lerp(75, 125, smooth(0, .55, q)).toFixed(1)},"wght" ${lerp(180, 720, smooth(0, .6, q)).toFixed(0)}`; w.style.transform = calm ? '' : `translateX(${s * (lerp(-7, 0, i) + o * 60)}vw)`; w.style.opacity = i * (1 - o * o); });
+    if (this.t) { this.t.style.opacity = v; }
+  }
+}
+
+/* The hour along the bottom edge: one tick every fifteen minutes, tallest near the sun. Click any hour to go there. */
+const Day = {
+  a: 5, b: 22.5, h: 5.5, near: -1,
+  init() {
+    const el = this.el = document.createElement('div'); el.className = 'ruler'; el.innerHTML = '<canvas aria-hidden="true"></canvas><span class="sun" aria-hidden="true"></span><em aria-hidden="true"></em>'; document.body.append(el);
+    this.c = $('canvas', el); this.g = this.c.getContext('2d'); this.sun = $('.sun', el); this.lab = $('em', el); [this.r, this.s] = Sun.day();
+    this.secs = $$('[data-t0]'); this.measure(); new ResizeObserver(() => { this.measure(); this.size(); this.tick(); }).observe(document.body); addEventListener('load', () => this.measure()); addEventListener('scroll', () => this.tick(), { passive: true });
+    el.addEventListener('pointermove', e => { this.near = this.hour(e.clientX); this.draw(); }); el.addEventListener('pointerleave', () => { this.near = -1; this.draw(); }); el.addEventListener('click', e => this.go(this.hour(e.clientX))); this.size(); this.tick();
+  },
+  hour(x) { const r = this.c.getBoundingClientRect(); return lerp(this.a, this.b, clamp((x - r.left) / r.width)); },
+  go(h) { const i = Math.max(0, this.box.findLastIndex(b => b[2] <= h)), b = this.box[i], p = clamp((h - b[2]) / (b[3] - b[2])); const y = b[0] + p * (b[4].dataset.film !== undefined ? b[1] - innerHeight : b[1]); lenis ? lenis.scrollTo(y, { duration: 2.2 }) : scrollTo(0, y); },
+  size() { const d = Math.min(devicePixelRatio || 1, 2); this.c.width = this.c.clientWidth * d; this.c.height = this.c.clientHeight * d; this.d = d; this.draw(); },
+  measure() { this.box = this.secs.map(e => { const r = e.getBoundingClientRect(); return [r.top + scrollY, r.height - (e.dataset.hold !== undefined ? innerHeight : 0), +e.dataset.t0, +e.dataset.t1, e]; }); },
+  draw() {
+    const { g, c, d } = this, W = c.width / d, H = c.height / d, n = (this.b - this.a) * (W < 600 ? 2 : 4); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = getComputedStyle(this.el).color;
+    for (let i = 0; i <= n; i++) { const h = lerp(this.a, this.b, i / n), k = Math.exp(-(((h - this.h) / .75) ** 2)), m = this.near < 0 ? 0 : Math.exp(-(((h - this.near) / .4) ** 2)), up = h > this.r && h < this.s, y = 5 + (Number.isInteger(+h.toFixed(3)) ? 5 : 0) + k * 17 + m * 14; g.globalAlpha = up ? .55 + .45 * Math.max(k, m) : .3; g.fillRect(i / n * (W - 1.5), H - y, 1.5, y); }
+  },
+  tick() {
+    const y = scrollY + innerHeight * .5; let h = this.box[0]?.[2] ?? 5.5, cur = this.box[0];
+    for (const b of this.box) { const film = b[4].dataset.film !== undefined; if ((film ? scrollY + 1 : y) >= b[0]) { const p = film ? clamp((scrollY - b[0]) / (b[1] - innerHeight)) : clamp((y - b[0]) / b[1]); h = Math.max(h, lerp(b[2], b[3], p)); cur = b; } }
+    if (Math.abs(h - this.h) > .001) { this.h = h; this.draw(); } const x = (h - this.a) / (this.b - this.a), up = Sun.at(h).alt > 0;
+    this.el.style.setProperty('--x', x); this.sun.classList.toggle('down', !up); this.lab.textContent = clock(h);
+    if (cur && cur[4] !== this.cur) { this.cur = cur[4]; this.paint(); }
+  },
+  paint() { const d = this.cur?.dataset; if (!d) return; document.body.style.setProperty('--bg', d.bg); document.body.style.setProperty('--fg', d.fg); document.body.classList.toggle('on-photo', d.photo !== undefined); this.el.classList.toggle('off', this.cur.id === 'plan'); requestAnimationFrame(() => this.draw()); setTimeout(() => this.draw(), 650); }
+};
+
+function reveals() { if (calm) return; $$('[data-rise]').forEach(e => gsap.from(e, { y: 60, autoAlpha: 0, duration: 1.3, ease: 'expo.out', scrollTrigger: { trigger: e, start: 'top 88%' } })); $$('[data-drift]').forEach(e => gsap.fromTo(e, { yPercent: -(+e.dataset.drift || 9) }, { yPercent: 0, ease: 'none', scrollTrigger: { trigger: e.parentElement, start: 'top bottom', end: 'bottom top', scrub: true } })); }
+
+/* Headings marked data-sun are fitted to the page width and follow the scroll */
+function sunHeads() { $$('[data-sun]').forEach(e => { const t = new SunType(e); if (calm) return; if (e.dataset.sun === 'live') { t.live(e.closest('section') || e); return; } const f = () => { const r = e.getBoundingClientRect(); if (r.bottom > -50 && r.top < innerHeight + 50) t.set(lerp(-.1, 1.1, clamp(1 - (r.top + r.height * .5) / innerHeight))); }; addEventListener('scroll', f, { passive: true }); f(); }); }
+
+/* Ocean sound, made from filtered noise. Off until asked for. */
+const Sea = {
+  on: false, level: .5,
+  toggle() {
+    if (!this.x) { const x = this.x = new AudioContext(), n = x.sampleRate * 6, b = x.createBuffer(2, n, x.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { l = (l + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.2; } for (let i = 0; i < 4000; i++) d[n - 4000 + i] = lerp(d[n - 4000 + i], d[i], i / 4000); }
+      this.out = x.createGain(); this.out.gain.value = 0; this.out.connect(x.destination);
+      for (const [f, rate, sp, amt] of [[420, 1, .09, .5], [1500, 1.4, .13, .22]]) { const s = x.createBufferSource(), lp = x.createBiquadFilter(), g = x.createGain(), o = x.createOscillator(), og = x.createGain(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; lp.type = 'lowpass'; lp.frequency.value = f; g.gain.value = amt; o.frequency.value = sp; og.gain.value = amt * .7; o.connect(og).connect(g.gain); s.connect(lp).connect(g).connect(this.out); s.start(); o.start(); } }
+    this.on = !this.on; this.x.resume(); this.vol(); return this.on;
+  },
+  vol(l = this.level) { this.level = l; if (this.x) this.out.gain.setTargetAtTime(this.on ? l : 0, this.x.currentTime, .6); }
+};
+
+/* Moving between pages: the sun grows over one page and shrinks away from the next */
+function wipe() {
+  const w = $('.wipe'); if (!w) return; const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { } } };
+  const open = () => { w.classList.remove('full'); if (calm) { w.style.clipPath = 'circle(0px at 50% 50%)'; return; } gsap.fromTo(w, { clipPath: 'circle(75% at 50% 50%)' }, { clipPath: 'circle(0% at 50% 108%)', duration: 1, ease: 'expo.inOut' }); };
+  if (store.get('solvane-wipe')) { store.set('solvane-wipe', ''); open(); } else w.classList.remove('full');
+  addEventListener('pageshow', e => { if (e.persisted) { w.classList.remove('full'); w.style.clipPath = 'circle(0px at 50% 50%)'; } });
+  document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return; const h = a.getAttribute('href'), [p, hash] = h.split('#'); if (!/\.html$/.test(p)) return; const here = location.pathname.split('/').pop() || 'index.html'; if (p === here) { if (!hash) { e.preventDefault(); menu(false); lenis ? lenis.scrollTo(0, { duration: 1.6 }) : scrollTo(0, 0); } return; }
+    if (calm) return; e.preventDefault(); store.set('solvane-wipe', '1'); gsap.fromTo(w, { clipPath: `circle(0% at ${e.clientX || innerWidth / 2}px ${e.clientY || innerHeight / 2}px)` }, { clipPath: `circle(150% at ${e.clientX || innerWidth / 2}px ${e.clientY || innerHeight / 2}px)`, duration: .7, ease: 'power3.in', onComplete: () => { location.href = h; } }); });
+}
+
+/* A small sun follows the mouse and says what a surface does */
+function cursor() {
+  if (calm || !matchMedia('(hover:hover) and (pointer:fine)').matches) return; const c = document.createElement('div'); c.className = 'cur'; c.innerHTML = '<i></i><span></span>'; document.body.append(c); const t = $('span', c), p = { x: -99, y: -99, a: -99, b: -99 }; let on = false;
+  addEventListener('pointermove', e => { p.a = e.clientX; p.b = e.clientY; if (!on) { on = true; p.x = p.a; p.y = p.b; c.classList.add('on'); } const h = e.target.closest?.('[data-cur],a,button,select,input,summary'), l = h?.matches('[data-cur]') ? h.dataset.cur : ''; c.classList.toggle('say', !!l); c.classList.toggle('hot', !!h && !l); if (l) t.textContent = l; }, { passive: true }); document.documentElement.addEventListener('pointerleave', () => { on = false; c.classList.remove('on'); });
+  gsap.ticker.add(() => { p.x += (p.a - p.x) * .2; p.y += (p.b - p.y) * .2; c.style.transform = `translate(${p.x}px,${p.y}px)`; });
+}
+
+/* Pictures lean a little towards the pointer, so a paused page is never quite still */
+const lean = { x: 0, y: 0, a: 0, b: 0 };
+if (!calm && window.gsap) { addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { lean.a = e.clientX / innerWidth - .5; lean.b = e.clientY / innerHeight - .5; } }, { passive: true }); gsap.ticker.add(() => { const dx = (lean.a - lean.x) * .05, dy = (lean.b - lean.y) * .05; if (Math.abs(dx) + Math.abs(dy) < .0002) return; lean.x += dx; lean.y += dy; document.documentElement.style.setProperty('--mx', lean.x.toFixed(4)); document.documentElement.style.setProperty('--my', lean.y.toFixed(4)); }); }
+
+/* Visit: a sentence you finish, under a sun you drag */
 function visit(el, chosen) {
   const free = SOLVANE.houses.filter(h => h.status !== 'Sold');
-  el.innerHTML = `<div class="visit-in"><div class="visit-say"><h2>Come at the hour you would live in it</h2><p>We show each house once a day, to one party, at the time you choose. Drag the sun to pick yours.</p>
-    <div class="dial"><svg viewBox="0 0 400 230" role="slider" tabindex="0" aria-label="Visit time" aria-valuemin="6" aria-valuemax="20"><path class="arc" d="M30 200A170 170 0 0 1 370 200"/><path class="gone"/><line x1="8" y1="200" x2="392" y2="200"/><circle class="halo" r="34"/><circle class="orb" r="17"/><text x="200" y="168" class="big"></text><text x="30" y="222">6:00</text><text x="370" y="222">20:00</text></svg><p class="hint" aria-live="polite"></p></div></div>
-    <form novalidate><label for="v-house">House</label><select id="v-house">${free.map(h => `<option value="${h.n}"${h.n === chosen ? ' selected' : ''}>House ${h.n}, ${SOLVANE.types[h.type].name.toLowerCase()}</option>`).join('')}</select>
-    <label for="v-date">Date</label><input id="v-date" type="date" required><label for="v-name">Your name</label><input id="v-name" autocomplete="name" required><label for="v-mail">Email</label><input id="v-mail" type="email" autocomplete="email" required><p class="err" role="alert"></p><button class="go">Request this visit</button><p class="fine">Concept site: the form checks your entries but sends nothing.</p></form></div>`;
-  let h = 17.5; const svg = $('svg', el), orb = $('.orb', el), halo = $('.halo', el), big = $('.big', el), gone = $('.gone', el), hint = $('.hint', el), btn = $('.go', el);
-  const say = h => h < 8 ? 'Kitchen and bedroom are in full sun, and the grass is still wet.' : h < 11 ? 'The fog lifts and the whole coast comes into view.' : h < 14.5 ? 'The brightest hours. Best for seeing materials and views.' : h < 17 ? 'Sun reaches the study floor and the terrace warms up.' : h < 19 ? 'Long shadows over the meadow. The most requested time.' : 'Stay for sunset. We will light the fire on the terrace.';
-  const set = v => { h = clamp(Math.round(v * 4) / 4, 6, 20); const a = Math.PI * (1 - (h - 6) / 14), x = 200 + 170 * Math.cos(a), y = 200 - 170 * Math.sin(a); for (const o of [orb, halo]) { o.setAttribute('cx', x); o.setAttribute('cy', y); } gone.setAttribute('d', `M30 200A170 170 0 0 1 ${x} ${y}`); big.textContent = clock(h); hint.textContent = say(h); svg.setAttribute('aria-valuenow', h); svg.setAttribute('aria-valuetext', clock(h)); btn.textContent = `Request ${clock(h)}`; };
-  const drag = e => { const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 400 - 200, y = 200 - (e.clientY - b.top) / b.height * 230; set(6 + 14 * (1 - clamp(Math.atan2(Math.max(0, y), x) / Math.PI))); };
+  el.innerHTML = `<h2 class="big-h" data-sun><span class="l">Come at the hour</span><span class="l">you would live in it</span></h2>
+    <div class="dial" data-cur="Drag the sun"><svg viewBox="0 0 1000 400" role="slider" tabindex="0" aria-label="Visit time" aria-valuemin="6" aria-valuemax="20"><path class="arc" d="M60 370A440 330 0 0 1 940 370"/><path class="gone"/><line x1="0" y1="370" x2="1000" y2="370"/><circle class="halo" r="56"/><circle class="orb" r="30"/></svg><output></output><p class="hint" aria-live="polite"></p></div>
+    <form novalidate><p class="sentence">Show me <label><span class="vh">House</span><select id="v-house">${free.map(h => `<option value="${h.n}"${h.n === chosen ? ' selected' : ''}>house ${h.n}</option>`).join('')}</select></label> on <label><span class="vh">Date</span><input id="v-date" type="date" required></label> at <b class="at"></b>. I am <label><span class="vh">Your name</span><input id="v-name" autocomplete="name" placeholder="your name" required></label> and you can reach me at <label><span class="vh">Email</span><input id="v-mail" type="email" autocomplete="email" placeholder="your email" required></label>.</p>
+    <div class="send"><button class="btn huge">Request this visit</button><p class="err" role="alert"></p><p class="fine">Concept site: the form checks your entries but sends nothing.</p></div></form>`;
+  let h = 17.5; const svg = $('svg', el), orb = $('.orb', el), halo = $('.halo', el), out = $('output', el), gone = $('.gone', el), hint = $('.hint', el), at = $('.at', el);
+  const say = h => h < 8 ? 'Kitchen and bedroom are in full sun, and the grass is still wet.' : h < 11 ? 'The fog lifts and the whole coast comes into view.' : h < 14.5 ? 'The brightest hours. Best for seeing materials and views.' : h < 17 ? 'Sun reaches the study floor and the terrace warms up.' : h < 19 ? 'Long shadows over the meadow.' : 'Stay for sunset. We will light the fire on the terrace.';
+  const set = v => { h = clamp(Math.round(v * 4) / 4, 6, 20); const a = Math.PI * (1 - (h - 6) / 14), x = 500 + 440 * Math.cos(a), y = 370 - 330 * Math.sin(a); for (const o of [orb, halo]) { o.setAttribute('cx', x); o.setAttribute('cy', y); } gone.setAttribute('d', `M60 370A440 330 0 0 1 ${x} ${y}`); out.innerHTML = digits(h); at.textContent = clock(h); hint.textContent = say(h); svg.setAttribute('aria-valuenow', h); svg.setAttribute('aria-valuetext', clock(h)); };
+  const drag = e => { const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width * 1000 - 500) / 440, y = (370 - (e.clientY - b.top) / b.height * 400) / 330; set(6 + 14 * (1 - clamp(Math.atan2(Math.max(0, y), x) / Math.PI))); };
   let on = 0; svg.addEventListener('pointerdown', e => { on = 1; svg.setPointerCapture(e.pointerId); drag(e); }); svg.addEventListener('pointermove', e => on && drag(e)); ['pointerup', 'pointercancel'].forEach(k => svg.addEventListener(k, () => on = 0));
   svg.addEventListener('keydown', e => { const d = { ArrowRight: .25, ArrowUp: .25, ArrowLeft: -.25, ArrowDown: -.25 }[e.key]; if (d) { e.preventDefault(); set(h + d); } }); set(h);
   const f = $('form', el), err = $('.err', el), date = $('#v-date', el), now = new Date(); date.min = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -205,15 +218,22 @@ function visit(el, chosen) {
     e.preventDefault(); const bad = $$('input', f).find(i => !i.checkValidity()); $$('input', f).forEach(i => i.removeAttribute('aria-invalid'));
     if (bad) { bad.setAttribute('aria-invalid', 'true'); err.textContent = { 'v-date': 'Pick a date from today onwards.', 'v-name': 'Add your name so we know who to expect.', 'v-mail': 'Add a full email address, such as name@example.com.' }[bad.id]; bad.focus(); return; }
     const d = new Date(date.value + 'T12:00'), done = document.createElement('div'); done.className = 'done'; done.tabIndex = -1;
-    const t = document.createElement('h3'), p = document.createElement('p'); t.textContent = `House ${$('#v-house', el).value} at ${clock(h)}`; p.textContent = `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}. On a live site the sales team would confirm by email. This concept has sent nothing.`;
+    const t = document.createElement('p'), p = document.createElement('p'); t.className = 'sentence'; t.textContent = `House ${$('#v-house', el).value}, ${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}, ${clock(h)}.`; p.textContent = 'On a live site the sales team would confirm by email. This concept has sent nothing.';
     done.append(t, p); f.replaceWith(done); done.focus();
   });
 }
 
+let menu = () => { };
 function shell() {
-  const here = location.pathname.split('/').pop() || 'index.html', link = (h, t) => `<a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a>`;
-  const top = $('header.top'); if (top) top.innerHTML = `<a class="mark" href="index.html" aria-label="Solvane, home">Solvane</a><nav aria-label="Main">${link('houses.html', 'Houses')}${link('place.html', 'Place')}<a class="btn" href="#visit">Visit</a></nav>`;
-  let last = 0; const bar = () => { const y = scrollY; top.classList.toggle('solid', y > innerHeight * .9); if (y < 80) top.classList.remove('away'); else if (Math.abs(y - last) > 5) top.classList.toggle('away', y > last); if (Math.abs(y - last) > 5) last = y; };
-  if (top) { addEventListener('scroll', bar, { passive: true }); bar(); }
-  const foot = $('footer'); if (foot) foot.innerHTML = `<div class="foot-in"><div><p>Twelve houses on the Mendocino coast, California.</p><p><a href="mailto:hello@solvane.example">hello@solvane.example</a></p></div><nav aria-label="Footer"><a href="index.html">The day</a><a href="houses.html">Houses</a><a href="place.html">Place</a><a href="#visit">Visit</a></nav><p class="fine">Solvane is a fictional development, made as a design concept. Prices and availability are samples, and all photographs and film were generated with Google Flow.</p></div><div class="cast" data-word="Solvane" aria-hidden="true"><span>Solvane</span></div>`;
+  const here = location.pathname.split('/').pop() || 'index.html', L = [['index.html', 'The day', 'terrace'], ['houses.html', 'Houses', 'house-cliff-s'], ['place.html', 'Place', 'cypress-s'], ['#visit', 'Visit', 'bath-a-s']];
+  const top = $('header.top'); top.innerHTML = `<a class="mark" href="index.html" aria-label="Solvane, home"><i></i>Solvane</a><div><button type="button" class="chip snd" aria-pressed="false">Sound</button><a class="chip sunny" href="#visit">Visit</a><button type="button" class="chip mn" aria-expanded="false" aria-controls="menu">Menu</button></div>`;
+  const m = document.createElement('nav'); m.id = 'menu'; m.setAttribute('aria-label', 'Main'); m.inert = true; m.innerHTML = `<div class="pics" aria-hidden="true">${L.map(l => `<img src="assets/img/${l[2]}.webp" alt="" loading="lazy">`).join('')}</div><ul>${L.map(([h, t]) => `<li><a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a></li>`).join('')}</ul><p>Twelve houses on the Mendocino coast, California</p>`; document.body.append(m);
+  const mb = $('.mn', top), sb = $('.snd', top); let open = false;
+  menu = v => { if (v === open) return; open = v; m.inert = !v; mb.setAttribute('aria-expanded', v); mb.textContent = v ? 'Close' : 'Menu'; document.body.classList.toggle('menu-on', v); v ? lenis?.stop() : lenis?.start(); const b = mb.getBoundingClientRect(), at = `${b.left + b.width / 2}px ${b.top + b.height / 2}px`; if (calm) { m.style.clipPath = v ? 'none' : `circle(0px at ${at})`; return; } gsap.to(m, { clipPath: `circle(${v ? 150 : 0}% at ${at})`, duration: v ? .95 : .7, ease: 'expo.inOut', overwrite: true }); if (v) gsap.fromTo($$('li a', m), { yPercent: 105 }, { yPercent: 0, duration: 1, stagger: .07, delay: .3, ease: 'expo.out' }); };
+  gsap.set(m, { clipPath: 'circle(0% at 100% 0%)' }); mb.onclick = () => menu(!open); addEventListener('keydown', e => { if (e.key === 'Escape' && open) { menu(false); mb.focus(); } }); m.addEventListener('click', e => { if (e.target.closest('a[href^="#"]')) menu(false); });
+  $$('li a', m).forEach((a, i) => { const f = () => $$('.pics img', m).forEach((p, j) => p.classList.toggle('on', i === j)); a.addEventListener('pointerenter', f); a.addEventListener('focus', f); }); $('.pics img', m).classList.add('on');
+  sb.onclick = () => { const v = Sea.toggle(); sb.setAttribute('aria-pressed', v); sb.textContent = v ? 'Sound on' : 'Sound'; };
+  let last = 0; const bar = () => { const y = scrollY; if (y < 80) top.classList.remove('away'); else if (Math.abs(y - last) > 6) top.classList.toggle('away', y > last); if (Math.abs(y - last) > 6) last = y; top.classList.toggle('start', y < innerHeight * .5); }; addEventListener('scroll', bar, { passive: true }); bar();
+  $('footer').innerHTML = `<div class="foot-in"><p>Twelve houses on the Mendocino coast, California.<br><a href="mailto:hello@solvane.example">hello@solvane.example</a></p><nav aria-label="Footer"><a href="index.html">The day</a><a href="houses.html">Houses</a><a href="place.html">Place</a><a href="#visit">Visit</a></nav><p class="fine">Solvane is a fictional development, made as a design concept. Prices and availability are samples, and all photographs and film were generated with Google Flow.</p></div><div class="cast" aria-hidden="true"><span class="l">Solvane</span></div>`;
+  new SunType($('footer .cast'), { thin: [90, 420], spread: .3 }).live($('footer')); wipe(); cursor();
 }

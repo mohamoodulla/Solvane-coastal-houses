@@ -4,25 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The headland at Solvane</title>
-<meta name="claude:search" content="The setting of Solvane, a fictional coastal development: the walk through the cypress, daylight hours for each month, how the houses are built, and answers for buyers.">
-<meta name="description" content="The setting of Solvane, a fictional coastal development: the walk through the cypress, daylight hours for each month, how the houses are built, and answers for buyers.">
+<meta name="claude:search" content="The setting of Solvane, a fictional coastal development: the walk through the cypress, the open meadow, daylight hours for each month, and answers for buyers.">
+<meta name="description" content="The setting of Solvane, a fictional coastal development: the walk through the cypress, the open meadow, daylight hours for each month, and answers for buyers.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e1533'/%3E%3Cpath d='M7 21a9 9 0 0 1 18 0z' fill='%23ffc426'/%3E%3Cpath d='M4 24h24' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/mona-wdth.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 </head>
-<body style="--bg:#dfe8d6;--fg:#1c2a22"><header class="top over-photo"></header><main>
-<section class="photo-head"><img src="assets/img/cypress.webp" alt="A footpath through old cypress trees opening onto the ocean"><div><h1>You arrive on foot</h1><p>Cars stay at the gate behind the cypress. The last four minutes are a path, then a meadow, then the sea.</p></div></section>
-<section class="prose"><h2 data-rise>A headland that sets the rules</h2><div><h3>The ground stays open</h3><p>Four fifths of the land is meadow and will not be built on. There are no fences between the houses, only grass.</p></div><div><h3>The forest breaks the wind</h3><p>Old cypress and pine shelter the eastern edge. The Court houses sit closest to them and are the calmest on a rough day.</p></div><div><h3>The cliff keeps its distance</h3><p>The nearest house stands well back from the edge, and a shared path follows the whole coastline of the site.</p></div></section>
-<div class="wide"><img src="assets/img/aerial.webp" alt="The headland from the air with its twelve houses" loading="lazy"></div>
-<section class="year" style="background:#9cc8f4;color:#141c33"><h2 data-rise>Daylight through the year</h2><p style="margin-top:16px;max-width:52ch">Sunrise and sunset on the 21st of each month, calculated for 39.3 degrees north.</p><ol></ol></section>
-<section class="faq"><h2>Before you ask</h2><div>
+<body style="--bg:#dfe8d6;--fg:#1c2a22">
+<div class="wipe full" aria-hidden="true"></div><script>try{if(!sessionStorage.getItem('solvane-wipe'))document.querySelector('.wipe').classList.remove('full')}catch(e){document.querySelector('.wipe').classList.remove('full')}</script><header class="top"></header><main>
+<section class="film" style="height:170vh"><div class="stage"><div class="frame"><div class="fit"><img id="walk" src="assets/img/cypress.webp" alt="A footpath through old cypress trees opening onto the ocean"></div></div><div class="place-h"><p>Cars stay at the gate behind the cypress. The last four minutes are a path, then a meadow, then the sea.</p><h1 aria-label="You arrive on foot"><span class="l">You arrive on foot</span></h1></div></div></section>
+<section class="rules"><article><h2 data-rise>The ground stays open</h2><p data-rise>Four fifths of the land is meadow and will not be built on. There are no fences between the houses, only grass.</p></article><article><h2 data-rise>The forest breaks the wind</h2><p data-rise>Old cypress and pine shelter the eastern edge. The Court houses sit closest to them and are the calmest on a rough day.</p></article><article><h2 data-rise>The cliff keeps its distance</h2><p data-rise>The nearest house stands well back from the edge, and a shared path follows the whole coastline of the site.</p></article></section>
+<div class="wide"><img data-drift="12" src="assets/img/aerial.webp" alt="The headland from the air with its twelve houses" loading="lazy"></div>
+<section class="year" style="background:#a9d0f5;color:#141c33"><h2 class="big-h" data-sun><span class="l">Daylight, all year</span></h2><p class="lead" style="margin-top:26px;max-width:40ch">Sunrise and sunset on the 21st of each month, calculated for 39.3 degrees north.</p><ol></ol></section>
+<section class="faq"><h2 class="big-h" data-sun><span class="l">Before you ask</span></h2><div>
 <details open><summary>When could we move in?</summary><p>Finished houses are ready within 30 days of closing. Reserved houses occasionally return to the market, and you can ask to be told.</p></details>
 <details><summary>Can we change the plan?</summary><p>Interior finishes, yes. The outer walls and windows stay as drawn, because their position is what makes the light work.</p></details>
 <details><summary>Who looks after the land?</summary><p>An owners' association manages the meadow, the paths and the gate. The yearly contribution is set out in the sales pack.</p></details>
 <details><summary>Can the houses be rented out?</summary><p>Yes, for stays of 30 nights or longer. Shorter lets are not allowed, which keeps the headland quiet.</p></details></div></section>
 <section class="visit" id="visit"></section></main><footer></footer>
 <script src="lib/gsap.min.js"></script><script src="lib/ScrollTrigger.min.js"></script><script src="lib/lenis.min.js"></script><script src="js/data.js"></script><script src="js/core.js"></script><script>
-shell(); visit($('#visit')); reveals();
-{ const d = [-20.1, -11, 0, 11.6, 20.1, 23.4, 20.4, 12.2, .8, -10.7, -20, -23.4], M = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), r = Math.PI / 180;
-  $('.year ol').innerHTML = d.map((q, i) => { const H = Math.acos(-Math.tan(39.3 * r) * Math.tan(q * r)) / r / 15, o = i > 1 && i < 10 ? 1.25 : .25, a = 12 - H + o, b = 12 + H + o; return `<li><b>${M[i]}</b><span class="bar"><i style="left:${a / 24 * 100}%;width:${(b - a) / 24 * 100}%"></i></span><span>${clock(a)} to ${clock(b)}</span></li>`; }).join(''); }
+shell(); visit($('#visit')); reveals(); sunHeads(); new SunType($('.place-h h1')).live($('.film'));
+{ const w = $('#walk'), s = $('.film'), f = () => { const p = clamp(scrollY / (s.offsetHeight - innerHeight)); if (!calm) w.style.transform = `scale(${1 + p * .55})`; $('.place-h').style.opacity = 1 - smooth(.55, 1, p); }; w.style.transformOrigin = '52% 46%'; addEventListener('scroll', f, { passive: true }); f(); }
+{ const d = [-20.1, -11, 0, 11.6, 20.1, 23.4, 20.4, 12.2, .8, -10.7, -20, -23.4], M = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), r = Math.PI / 180, y = h => (h - 4) / 18 * 100;
+  $('.year ol').innerHTML = d.map((q, i) => { const H = Math.acos(-Math.tan(39.3 * r) * Math.tan(q * r)) / r / 15, o = i > 1 && i < 10 ? 1.25 : .25, a = 12 - H + o, b = 12 + H + o; return `<li tabindex="0" aria-label="${M[i]}, ${clock(a)} to ${clock(b)}"><i style="top:${y(a)}%;height:${y(b) - y(a)}%"></i><span style="top:calc(${y(a)}% + 12px)">${clock(a)}</span><span style="top:calc(${y(b)}% - 1.9em)">${clock(b)}</span><b>${M[i]}</b></li>`; }).join('');
+  const L = $$('.year li'), on = i => L.forEach((l, j) => l.classList.toggle('on', j === i)); L.forEach((l, i) => { l.addEventListener('pointerenter', () => on(i)); l.addEventListener('focus', () => on(i)); l.addEventListener('click', () => on(i)); }); on(5); if (!calm) gsap.from('.year li i', { scaleY: 0, duration: 1.4, stagger: .05, ease: 'expo.out', scrollTrigger: { trigger: '.year ol', start: 'top 75%' } }); }
 </script></body></html>
