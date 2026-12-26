@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Houses at Solvane</title>
+<meta name="claude:search" content="The twelve fictional Solvane houses in three types: Court, Long and Cliff. Compare size, light, price and availability, and open any house for its rooms and sunlit floor plan.">
+<meta name="description" content="The twelve fictional Solvane houses in three types: Court, Long and Cliff. Compare size, light, price and availability, and open any house for its rooms and sunlit floor plan.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e1533'/%3E%3Cpath d='M7 21a9 9 0 0 1 18 0z' fill='%23ffc426'/%3E%3Cpath d='M4 24h24' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/mona-wdth.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body style="--bg:#f2c14b;--fg:#1d1a10"><header class="top"></header><main>
+<section class="page-head"><h1>Three kinds of house, three kinds of light</h1><p>Each type is placed where its light is best: Court houses by the forest, Long houses across the meadow, Cliff houses along the edge.</p><label class="check"><input type="checkbox" id="only-open"> Show available houses only</label></section>
+<div id="kinds"></div><section class="visit" id="visit"></section></main><footer></footer>
+<script src="lib/gsap.min.js"></script><script src="lib/ScrollTrigger.min.js"></script><script src="lib/lenis.min.js"></script><script src="js/data.js"></script><script src="js/core.js"></script><script>
+shell(); visit($('#visit'));
+const bg = { court: ['#f5b8a0', '#2b1430'], long: ['#9cc8f4', '#141c33'], cliff: ['#8a2f2a', '#fff1e6'] };
+const draw = open => { $('#kinds').innerHTML = ['court', 'long', 'cliff'].map(k => { const t = SOLVANE.types[k], L = SOLVANE.houses.filter(h => h.type === k && (!open || h.status === 'Available'));
+  return `<section class="kind" style="background:${bg[k][0]};color:${bg[k][1]}"><figure><img src="assets/img/${t.img}.webp" alt="${t.name} from outside"></figure><div><h2>${t.name}</h2><p>${t.line} ${t.beds} bedrooms, ${t.baths} bathrooms, ${t.sqft.toLocaleString('en-US')} square feet. At its best around ${t.best}.</p><ul class="rows">${L.map(h => `<li><a class="${h.status}" href="house.html#house-${h.n}"><b>House ${h.n}</b><span>${h.status}</span><span>${h.status === 'Sold' ? '' : usd(h.price)}</span></a></li>`).join('')}</ul></div></section>`; }).join(''); };
+draw(false); $('#only-open').addEventListener('change', e => draw(e.target.checked)); reveals();
+</script></body></html>
